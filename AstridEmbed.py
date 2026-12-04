@@ -34,6 +34,7 @@ def setup_configs(
         "file_name_prefix":"dblp_titles",
         "query_type":"unique-substring",
         "preprocess_desc":"no-preprcs",
+        "test_size":0.5,
     }
 
     embedding_defaults = {
@@ -198,7 +199,7 @@ def run_experiment(
     data_params=None,
     embedding_params=None,
     selectivity_params=None,
-    shared_embedding_model_path=None
+    shared_embedding_model_path=None,
 ):
     split_times = [0,0,0,0,0,0,0]
     split_times[0] = round(time.time())
@@ -277,7 +278,20 @@ def run_experiment(
     raw_df["string"] = raw_df["string"].astype(str)
     raw_df = compute_normalized_selectivities(raw_df)
 
-    train_indices, test_indices = train_test_split(raw_df.index, random_state=split_seed, test_size=0.5)
+    test_size = max(0,min(data_defaults["test_size"],1))
+    if test_size==0.0:
+        train_indices = raw_df.index
+        test_indices = raw_df.index[:0]
+    elif test_size==1.0:
+        train_indices = raw_df.index[:0]
+        test_indices = raw_df.index
+    else:
+        train_indices, test_indices = train_test_split(
+            raw_df.index,
+            random_state=split_seed,
+            test_size=test_size
+        )
+
     raw_train_df = raw_df.iloc[train_indices].copy()
 
     train_df = apply_preprocess(raw_train_df, data_defaults["preprocess_desc"])
@@ -339,12 +353,16 @@ def run_experiment(
     for split_name, mask in [("Train", df["is_train"]), ("Test", ~df["is_train"])]:
         q_errors = df.loc[mask, "q_error"].values
 
-        results[f"{split_name}_mean_qerror"] = float(
-            np.mean(q_errors)
-        )
-
-        for q in [0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99]:
-            results[f"{split_name}_qerror_{q}"] = float(np.quantile(q_errors,q))
+        if len(q_errors) == 0:
+            results[f"{split_name}_mean_qerror"] = float("nan")
+            for q in [0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99]:
+                results[f"{split_name}_qerror_{q}"] = float("nan")
+        else:
+            results[f"{split_name}_mean_qerror"] = float(
+                np.mean(q_errors)
+            )
+            for q in [0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99]:
+                results[f"{split_name}_qerror_{q}"] = float(np.quantile(q_errors,q))
 
     results["elapsed_time_initialization"] = int(
         split_times[1]-split_times[0]

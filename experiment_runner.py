@@ -12,6 +12,7 @@ from AstridEmbed import run_experiment
 #         "file_name_prefix":"dblp_titles",
 #         "query_type":"unique-substring",
 #         "preprocess_desc":"no-preprcs",
+#         "test_size":0.5,
 #     }
 #     embedding_params={
 #         "embedding_dimension":64,
