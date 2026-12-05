@@ -125,7 +125,9 @@ def main():
 
                 output_path = os.path.join(base_output_path, f"run_{run_id:03d}")
                 os.makedirs(output_path, exist_ok=True)
-                shared_embedding_model_path = os.path.join(base_output_path, f"embedding_seed_{training_seed}.pth")
+                shared_embedding_model_path = os.path.join(
+                    base_output_path,f"embedding_{exp_name}_seed_{training_seed}.pth"
+                )
 
                 results = run_experiment(
                     training_seed=training_seed,
