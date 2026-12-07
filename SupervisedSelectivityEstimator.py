@@ -48,12 +48,62 @@ class SelectivityEstimator(nn.Module):
         return x
 
 
+class SelectivityEstimatorNoSigmoid(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
 
-def train_selEst_model(configs, train_loader,  string_helper, log_output_file_path):
-    model = SelectivityEstimator(string_helper, configs)
+        layer_sizes = [128, 64, 32, 16, 8]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Dropout(0.001),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Dropout(0.01),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+            nn.Dropout(0.01),
+            nn.Linear(layer_sizes[2], layer_sizes[3]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[3]),
+            nn.Dropout(0.01),
+            nn.Linear(layer_sizes[3], layer_sizes[4]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[4]),
+            nn.Dropout(0.01),
+
+            nn.Linear(layer_sizes[4], 1),
+        )
+
+    def forward(self, x):
+        x = self.model(x)
+        return x
+
+SELECTIVITY_MODELS = {
+    "default": SelectivityEstimator,
+    "no_sigmoid": SelectivityEstimatorNoSigmoid,
+}
+
+def build_selectivity_model(string_helper, configs):
+    model_type = configs.model_type
+    if model_type not in SELECTIVITY_MODELS:
+        available = list(SELECTIVITY_MODELS.keys())
+        raise ValueError(f"Unknown model_type: '{model_type}'. Available: {available}")
+
+    return SELECTIVITY_MODELS[model_type](string_helper, configs)
+
+def train_selEst_model(configs, train_loader, string_helper, log_output_file_path, normalizer):
+    model = build_selectivity_model(string_helper, configs).to(configs.device)
+    loss_fn = misc_utils.build_sel_loss_fn(configs.loss_type)
     #Comment this line during experimentation.
     #model = torch.jit.script(model)
-    model = model.to(configs.device)
 
     optimizer = optim.Adam(model.parameters(), lr=configs.lr)
     device = configs.device
@@ -72,7 +122,7 @@ def train_selEst_model(configs, train_loader,  string_helper, log_output_file_pa
 
             optimizer.zero_grad()
             predicted_selectivities = model(string_queries)
-            loss =  misc_utils.qerror_loss(predicted_selectivities, true_selectivities.float(), configs.min_val, configs.max_val)
+            loss = loss_fn(predicted_selectivities, true_selectivities.float().to(device), normalizer)
 
             loss.backward()
             optimizer.step()

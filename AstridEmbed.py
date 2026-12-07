@@ -52,9 +52,10 @@ def setup_configs(
         "batch_size":128,
         "num_epochs":64,
         "lr":0.001,
-        "min_val":0.0,
-        "max_val":1.0,
-        "log_by_batch":True
+        "log_by_batch":True,
+        "model_type": "default",
+        "loss_type": "qerror",
+        "norm_type": "log_minmax",
     }
 
     if data_params is not None:
@@ -127,34 +128,21 @@ def train_astrid_embedding_model(string_helper, model_output_file_name=None, log
         torch.save(embedding_model.state_dict(), model_output_file_name)
     return embedding_model
 
-#This function performs min-max scaling over logarithmic data.
-#Typically, the selectivities are very skewed.
-#This transformation reduces the skew and makes it easier for DL to learn the models
-def compute_normalized_selectivities(df):
-    global selectivity_learner_configs
-    normalized_selectivities, min_val, max_val = misc_utils.normalize_labels(df["selectivity"])
-    df["normalized_selectivities"] = normalized_selectivities
-
-    #namedtuple's are immutable - so replace them with new instances
-    selectivity_learner_configs = selectivity_learner_configs._replace(min_val=min_val)
-    selectivity_learner_configs = selectivity_learner_configs._replace(max_val=max_val)
-    return df
-
 
 #This function trains and returns the selectivity estimator.
-def train_selectivity_estimator(train_df, string_helper, embedding_model, model_output_file_name=None, log_output_file_name=None):
+def train_selectivity_estimator(train_df, string_helper, embedding_model, model_output_file_name=None, log_output_file_name=None, normalizer=None):
     global selectivity_learner_configs, frequency_configs
 
     string_dataset = StringSelectivityDataset(train_df, string_helper, embedding_model)
     train_loader = DataLoader(string_dataset, batch_size=selectivity_learner_configs.batch_size, shuffle=True)
 
-    selectivity_model = SupervisedSelectivityEstimator.train_selEst_model(selectivity_learner_configs, train_loader, string_helper, log_output_file_name)
+    selectivity_model = SupervisedSelectivityEstimator.train_selEst_model(selectivity_learner_configs, train_loader, string_helper, log_output_file_name, normalizer)
     if model_output_file_name is not None:
         torch.save(selectivity_model.state_dict(), model_output_file_name)
     return selectivity_model
 
 #This is a helper function to get selectivity estimates for an iterator of strings
-def get_selectivity_for_strings(strings, embedding_model, selectivity_model, string_helper):
+def get_selectivity_for_strings(strings, embedding_model, selectivity_model, string_helper, normalizer):
     global selectivity_learner_configs
     from SupervisedSelectivityEstimator import SelectivityEstimator
     embedding_model.eval()
@@ -172,8 +160,7 @@ def get_selectivity_for_strings(strings, embedding_model, selectivity_model, str
         #normalized_selectivities= between 0 to 1 after the min-max and log scaling.
         #denormalized_predictions are the frequencies between 0 to N
         normalized_predictions = selectivity_model(torch.tensor(strings_as_tensors).to(next(selectivity_model.parameters()).device))
-        denormalized_predictions = misc_utils.unnormalize_torch(normalized_predictions, selectivity_learner_configs.min_val,
-            selectivity_learner_configs.max_val)
+        denormalized_predictions = normalizer.unnormalize_torch(normalized_predictions)
         return normalized_predictions.cpu(), denormalized_predictions.cpu()
 
 
@@ -187,8 +174,8 @@ def load_embedding_model(model_file_name, string_helper):
     return embedding_model.to(embedding_learner_configs.device)
 
 def load_selectivity_estimation_model(model_file_name, string_helper):
-    from SupervisedSelectivityEstimator import SelectivityEstimator
-    selectivity_model = SelectivityEstimator(string_helper, selectivity_learner_configs)
+    from SupervisedSelectivityEstimator import build_selectivity_model
+    selectivity_model = build_selectivity_model(string_helper, selectivity_learner_configs)
     selectivity_model.load_state_dict(torch.load(model_file_name))
     return selectivity_model
 
@@ -243,6 +230,8 @@ def run_experiment(
 
     string_helper = misc_utils.setup_vocabulary(frequency_configs.string_list_file_name)
 
+    normalizer = misc_utils.build_normalizer(selectivity_learner_configs.norm_type)
+
     split_times[1] = round(time.time())
 
 
@@ -276,7 +265,7 @@ def run_experiment(
     #Some times strings that start with numbers or
     # special strings such as nan which confuses Pandas' type inference algorithm
     raw_df["string"] = raw_df["string"].astype(str)
-    raw_df = compute_normalized_selectivities(raw_df)
+    raw_df["normalized_selectivities"] = normalizer.fit_transform(raw_df["selectivity"])
 
     test_size = max(0,min(data_defaults["test_size"],1))
     if test_size==0.0:
@@ -308,7 +297,8 @@ def run_experiment(
         string_helper,
         embedding_model,
         selectivity_model_file_name,
-        selectivity_log_file_name
+        selectivity_log_file_name,
+        normalizer
     )
     # selectivity_model = load_selectivity_estimation_model(
     #     selectivity_model_file_name,
@@ -319,7 +309,7 @@ def run_experiment(
 
     #Get the predictions from the learned model and compute basic summary statistics
     normalized_predictions, denormalized_predictions = get_selectivity_for_strings(
-        df["string"].values, embedding_model, selectivity_model, string_helper)
+        df["string"].values, embedding_model, selectivity_model, string_helper, normalizer)
 
     split_times[5] = round(time.time())
     
@@ -330,11 +320,10 @@ def run_experiment(
         df["normalized_selectivities"].values
     )
 
-    q_errors = misc_utils.compute_qerrors(
+    q_errors = misc_utils.compute_qerrors_with_normalizer(
         normalized_predictions,
         actuals,
-        selectivity_learner_configs.min_val,
-        selectivity_learner_configs.max_val
+        normalizer
     )
     df["q_error"] = q_errors
     
