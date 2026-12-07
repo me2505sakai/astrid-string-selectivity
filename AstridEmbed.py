@@ -142,24 +142,32 @@ def train_selectivity_estimator(train_df, string_helper, embedding_model, model_
     return selectivity_model
 
 #This is a helper function to get selectivity estimates for an iterator of strings
-def get_selectivity_for_strings(strings, embedding_model, selectivity_model, string_helper, normalizer):
+def get_selectivity_for_strings(strings, embedding_model, selectivity_model, string_helper, normalizer, batch_size):
     global selectivity_learner_configs
     from SupervisedSelectivityEstimator import SelectivityEstimator
+
     embedding_model.eval()
     selectivity_model.eval()
-    strings_as_tensors = []
+
+    emb_device = next(embedding_model.parameters()).device
+    sel_device = next(selectivity_model.parameters()).device
+
+    embeddings_list = []
     with torch.no_grad():
-        for string in strings:
-            string_as_tensor = string_helper.string_to_tensor(string)
-            #By default embedding mode expects a tensor of [batch size x alphabet_size * max_string_length]
-            #so create a "fake" dimension that converts the 2D matrix into a 3D tensor
-            string_as_tensor = string_as_tensor.view(-1, *string_as_tensor.shape)
-            string_as_tensor = string_as_tensor.to(next(embedding_model.parameters()).device)
-            strings_as_tensors.append(embedding_model(string_as_tensor).cpu().numpy())
-        strings_as_tensors = np.concatenate(strings_as_tensors)
-        #normalized_selectivities= between 0 to 1 after the min-max and log scaling.
-        #denormalized_predictions are the frequencies between 0 to N
-        normalized_predictions = selectivity_model(torch.tensor(strings_as_tensors).to(next(selectivity_model.parameters()).device))
+        for i in range(0, len(strings), batch_size):
+            batch_strings = strings[i:i+batch_size]
+
+            batch_tensor = torch.stack([
+                string_helper.string_to_tensor(s) for s in batch_strings
+            ])
+
+            batch_tensor = batch_tensor.to(emb_device, non_blocking=True)
+            batch_emb = embedding_model(batch_tensor)
+
+            embeddings_list.append(batch_emb.to(sel_device))
+
+        all_embeddings = torch.cat(embeddings_list, dim=0)
+        normalized_predictions = selectivity_model(all_embeddings)
         denormalized_predictions = normalizer.unnormalize_torch(normalized_predictions)
         return normalized_predictions.cpu(), denormalized_predictions.cpu()
 
@@ -309,7 +317,7 @@ def run_experiment(
 
     #Get the predictions from the learned model and compute basic summary statistics
     normalized_predictions, denormalized_predictions = get_selectivity_for_strings(
-        df["string"].values, embedding_model, selectivity_model, string_helper, normalizer)
+        df["string"].values, embedding_model, selectivity_model, string_helper, normalizer, batch_size=1024)
 
     split_times[5] = round(time.time())
     
