@@ -44,6 +44,19 @@ class StringDatasetHelper:
         one_hot_tensor[np.array(string_indices), np.arange(len(string_indices))] = 1.0
         return torch.from_numpy(one_hot_tensor)
 
+    def strings_list_to_tensor(self, str_list):
+        batch_size = len(str_list)
+
+        one_hot = np.zeros(
+            (batch_size, self.alphabet_size, self.max_string_length),
+            dtype=np.float32,
+        )
+        for i, str_val in enumerate(str_list):
+            string_indices = self.string_to_ids(str_val)
+            if len(string_indices) > 0:
+                one_hot[i, string_indices, range((len(string_indices)))] = 1.0
+        return torch.from_numpy(one_hot)
+
 
 
 #Helper string to process file with three strings in each line
