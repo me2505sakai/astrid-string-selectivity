@@ -116,14 +116,21 @@ def train_astrid_embedding_model(string_helper, model_output_file_name=None, log
 
     #Some times special strings such as nan or those that start with a number confuses Pandas
     df = pd.read_csv(frequency_configs.triplets_file_name, keep_default_na=False)
-    df["Anchor"] = df["Anchor"].astype(str)
-    df["Positive"] = df["Positive"].astype(str)
-    df["Negative"] = df["Negative"].astype(str)
+    triplet_df = df[["Anchor", "Positive", "Negative"]].astype(str)
 
-    triplet_dataset = TripletStringDataset(df, string_helper)
-    train_loader = DataLoader(triplet_dataset, batch_size=embedding_learner_configs.batch_size, shuffle=True)
+    triplet_dataset = TripletStringDataset(triplet_df, string_helper)
 
-    embedding_model = EmbeddingLearner.train_embedding_model(embedding_learner_configs, train_loader, string_helper, log_output_file_name)
+    train_loader = DataLoader(
+        triplet_dataset,
+        batch_size=embedding_learner_configs.batch_size,
+        shuffle=True,
+        num_workers=2,
+        pin_memory=True,
+    )
+
+    embedding_model = EmbeddingLearner.train_embedding_model(
+        embedding_learner_configs, train_loader, string_helper, log_output_file_name
+    )
     if model_output_file_name is not None:
         torch.save(embedding_model.state_dict(), model_output_file_name)
     return embedding_model
