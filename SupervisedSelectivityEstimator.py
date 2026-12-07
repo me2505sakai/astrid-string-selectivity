@@ -99,14 +99,21 @@ def build_selectivity_model(string_helper, configs):
 
     return SELECTIVITY_MODELS[model_type](string_helper, configs)
 
-def train_selEst_model(configs, train_loader, string_helper, log_output_file_path, normalizer):
-    model = build_selectivity_model(string_helper, configs).to(configs.device)
+def train_selEst_model(configs, dataset_or_loader, string_helper, log_output_file_path, normalizer):
+    device = configs.device
+    model = build_selectivity_model(string_helper, configs).to(device)
     loss_fn = misc_utils.build_sel_loss_fn(configs.loss_type)
     #Comment this line during experimentation.
     #model = torch.jit.script(model)
 
     optimizer = optim.Adam(model.parameters(), lr=configs.lr)
-    device = configs.device
+
+    use_gpu_direct = isinstance(dataset_or_loader, StringSelectivityDataset)
+    if use_gpu_direct:
+        all_x = dataset_or_loader.embeddings_gpu.to(device)
+        all_y = dataset_or_loader.normalized_selectivities.to(device)
+        num_samples = all_x.size(0)
+        batch_size = configs.batch_size
 
     # for logging
     history = []
@@ -114,21 +121,36 @@ def train_selEst_model(configs, train_loader, string_helper, log_output_file_pat
     for epoch in tqdm(range(configs.num_epochs), desc="Epochs", position=0, leave=False):
         # learning phase
         model.train()
-        running_train_loss = []
+        batch_losses = []
 
-        for batch_idx, (string_queries, true_selectivities) in enumerate(tqdm(train_loader, desc="Training", leave=False, disable=not configs.log_by_batch)):
-        #for batch_idx, output in enumerate(tqdm(train_loader, desc="Training", leave=False)):
-            string_queries = string_queries.to(device)
+        if use_gpu_direct:
+            perm = torch.randperm(num_samples, device=device)
+            for start in range(0, num_samples, batch_size):
+                idx = perm[start : start + batch_size]
+                string_queries = all_x[idx]
+                true_selectivities = all_y[idx]
 
-            optimizer.zero_grad()
+                optimizer.zero_grad(set_to_none=True)
+                predicted_selectivities = model(string_queries)
+                loss = loss_fn(predicted_selectivities, true_selectivities, normalizer)
+
+                loss.backward()
+                optimizer.step()
+
+                batch_losses.append(loss.detach())
+        
+        else:
+            string_queries, true_selectivities in dataset_or_loader:
+            string_queries = string_queries.to(device, non_blocking=True)
+            optimizer.zero_grad(set_to_none=True)
             predicted_selectivities = model(string_queries)
             loss = loss_fn(predicted_selectivities, true_selectivities.float().to(device), normalizer)
-
             loss.backward()
             optimizer.step()
-            running_train_loss.append(loss.item())
+            batch_losses.append(loss.detach())
 
-        mean_train_loss = np.mean(running_train_loss)
+        epoch_losses_np = torch.stack(batch_losses).cpu().numpy()
+        mean_train_loss = float(np.mean(epoch_losses_np))
 
         print(f"Epoch: {epoch+1}/{configs.num_epochs} - Train Loss: {mean_train_loss:.4f}")
         print("Summary stats of Loss: Percentile: [0.75, 0.9, 0.95, 0.99] ", [np.quantile(running_train_loss, q) for q in [0.75, 0.9, 0.95, 0.99]])

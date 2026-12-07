@@ -52,7 +52,6 @@ def setup_configs(
         "batch_size":128,
         "num_epochs":64,
         "lr":0.001,
-        "log_by_batch":True,
         "model_type": "default",
         "loss_type": "qerror",
         "norm_type": "log_minmax",
@@ -137,13 +136,16 @@ def train_astrid_embedding_model(string_helper, model_output_file_name=None, log
 
 
 #This function trains and returns the selectivity estimator.
-def train_selectivity_estimator(train_df, string_helper, embedding_model, model_output_file_name=None, log_output_file_name=None, normalizer=None):
+def train_selectivity_estimator(
+    train_df, string_helper, embedding_model, model_output_file_name=None, log_output_file_name=None, normalizer=None
+):
     global selectivity_learner_configs, frequency_configs
 
-    string_dataset = StringSelectivityDataset(train_df, string_helper, embedding_model)
-    train_loader = DataLoader(string_dataset, batch_size=selectivity_learner_configs.batch_size, shuffle=True)
+    string_dataset = StringSelectivityDataset(train_df, string_helper, embedding_model, emb_batch_size=1024)
 
-    selectivity_model = SupervisedSelectivityEstimator.train_selEst_model(selectivity_learner_configs, train_loader, string_helper, log_output_file_name, normalizer)
+    selectivity_model = SupervisedSelectivityEstimator.train_selEst_model(
+        selectivity_learner_configs, string_dataset, string_helper, log_output_file_name, normalizer
+    )
     if model_output_file_name is not None:
         torch.save(selectivity_model.state_dict(), model_output_file_name)
     return selectivity_model

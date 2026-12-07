@@ -103,26 +103,27 @@ class TripletStringDataset(Dataset):
 
 #Helper string to process file strings and automatically convert to embeddings
 class StringSelectivityDataset(Dataset):
-    def __init__(self, df, string_helper, embedding_model):
-        self.strings = df["string"].values
-        self.normalized_selectivities = df["normalized_selectivities"].values
-        self.strings_as_tensors = []
-        self.string_helper = string_helper
-        self.embedding_model = embedding_model
+    def __init__(self, df, string_helper, embedding_model, emb_batch_size=1024):
+        strings = df["string"].values
+        self.normalized_selectivities = torch.as_tensor(
+            df["normalized_selectivities"].values, dtype=torch.float32
+        )
 
-        self.embedding_model.eval()
+        emb_device = next(embedding_model.parameters()).device
+        embedding_model.eval()
+
+        embedding_list = []
         with torch.no_grad():
-            for string in self.strings:
-                string_as_tensor = string_helper.string_to_tensor(string)
-                #By default embedding mode expects a tensor of [batch size x alphabet_size * max_string_length]
-                #so create a "fake" dimension that converts the 2D matrix into a 3D tensor
-                string_as_tensor = string_as_tensor.view(-1, *string_as_tensor.shape)
-                string_as_tensor = string_as_tensor.to(next(self.embedding_model.parameters()).device)
-                self.strings_as_tensors.append(self.embedding_model(string_as_tensor).cpu().numpy())
-            self.strings_as_tensors = np.concatenate(self.strings_as_tensors)
+            for i in range(0, len(strings), emb_batch_size):
+                batch_strings = strings[i : i + emb_batch_size]
+                batch_tensor = string_helper.strings_list_to_tensor(batch_strings).to(emb_device, non_blocking=True)
+                embedding_list.append(embedding_model(batch_tensor))
+
+        self.embeddings_gpu = torch.cat(embedding_list, dim=0)
+        self.strings_as_tensors = self.embeddings_gpu.cpu().numpy()
 
     def __len__(self):
-        return len(self.strings)
+        return len(self.normalized_selectivities)
 
     def __getitem__(self, item):
         return self.strings_as_tensors[item], self.normalized_selectivities[item]
