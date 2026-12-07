@@ -115,7 +115,7 @@ def train_astrid_embedding_model(string_helper, model_output_file_name=None, log
     global embedding_learner_configs, frequency_configs
 
     #Some times special strings such as nan or those that start with a number confuses Pandas
-    df = pd.read_csv(frequency_configs.triplets_file_name)
+    df = pd.read_csv(frequency_configs.triplets_file_name, keep_default_na=False)
     df["Anchor"] = df["Anchor"].astype(str)
     df["Positive"] = df["Positive"].astype(str)
     df["Negative"] = df["Negative"].astype(str)
