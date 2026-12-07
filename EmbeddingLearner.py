@@ -45,15 +45,13 @@ class EmbeddingCNNNetwork(nn.Module):
 
 
 def train_embedding_model(configs, train_loader, string_helper, log_output_file_path):
-    model = EmbeddingCNNNetwork(string_helper, configs)
+    device = configs.device
+    model = EmbeddingCNNNetwork(string_helper, configs).to(device)
     #Comment this line during experimentation.
     #model = torch.jit.script(model)
-    model = model.to(configs.device)
 
     optimizer = optim.Adam(model.parameters(), lr=configs.lr)
-    criterion = nn.TripletMarginLoss(margin=configs.margin)
-
-    device = configs.device
+    criterion = nn.TripletMarginLoss(margin=configs.margin)    
 
     # for logging
     history = []
@@ -61,25 +59,26 @@ def train_embedding_model(configs, train_loader, string_helper, log_output_file_
     for epoch in tqdm(range(configs.num_epochs), desc="Epochs"):
         # learning phase
         model.train()
-        running_train_loss = []
 
-        for step, (anchor, positive, negative) in enumerate(tqdm(train_loader, desc="Training", leave=False, disable=not configs.log_by_batch)):
-        #for step, (anchor, positive, negative) in enumerate(train_loader):
-            anchor = anchor.to(device)
-            positive = positive.to(device)
-            negative = negative.to(device)
+        running_loss = torch.zeros(1, device=device)
 
-            optimizer.zero_grad()
-            anchor_out = model(anchor)
-            positive_out = model(positive)
-            negative_out = model(negative)
+        for step, (anchor, positive, negative) in enumerate(
+            tqdm(train_loader, desc="Training", leave=False, disable=not configs.log_by_batch)
+        ):
+            batch_size = anchor.size(0)
+            conbined = torch.cat([anchor, positive, negative], dim=0).to(device, non_blocking=True)
+
+            optimizer.zero_grad(set_to_none=True)
+            conbined_out = model(conbined)
+            anchor_out, positive_out, negative_out = torch.split(conbined_out, batch_size, dim=0)
 
             loss = criterion(anchor_out, positive_out, negative_out)
             loss.backward()
             optimizer.step()
-            running_train_loss.append(loss.item())
 
-        mean_train_loss = np.mean(running_train_loss)
+            running_loss += loss.detach()
+
+        mean_train_loss = (running_loss / len(train_loader)).item()
 
         print(f"Epoch: {epoch+1}/{configs.num_epochs} - Train Loss: {mean_train_loss:.4f}")
 
