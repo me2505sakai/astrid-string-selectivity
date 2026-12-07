@@ -63,19 +63,43 @@ class StringDatasetHelper:
 #It also automatically converts each string to a tensor
 class TripletStringDataset(Dataset):
     def __init__(self, df, string_helper):
-        #Convert data frame to numpy ndarray
-        self.data = df.values
-        self.string_helper = string_helper
+        self.alphabet_size = string_helper.alphabet_size
+        self.max_len = string_helper.max_string_length
 
+        self.pad_id = self.alphabet_size
+
+        raw_strings = df.values # shape: (N, 3)
+        n = len(raw_strings)
+
+        id_dtype = np.uint8 if self.alphabet_size <= 255 else np.uint16
+        self.id_data = np.full((n, 3, self.max_len), self.pad_id, dtype=id_dtype)
+        for i in range(n):
+            for j in range(3):
+                ids = string_helper.string_to_ids(raw_strings[i, j])
+                if len(ids) > 0:
+                    self.id_data[i, j : len(ids)] = ids
+    
     def __len__(self):
-        return len(self.data)
+        return len(self.id_data)
+
+    def _ids_to_onehot(self, ids_row):
+        one_hot = np.zeros((self.alphabet_size, self.max_len), dtype=np.float32)
+        valid_mask = ids_row != self.pad_id
+        if valid_mask.any():
+            valid_ids = ids_row[valid_mask]
+            one_hot[valid_ids, np.arange(len(valid_ids))] = 1.0
+        return torch.from_numpy(one_hot)
 
     def __getitem__(self, item):
         #Get the three strings, convert to tensor and return it
         #print("Item, data", item, self.data[item])
         #str(val) is a precaution for special cases such as strings like 'nan' which confuses pandas
-        anchor, positive, negative = [self.string_helper.string_to_tensor(str(val)) for val in self.data[item]]
-        return anchor, positive, negative
+        row = self.id_data[item]
+        return (
+            self._ids_to_onehot(row[0]),
+            self._ids_to_onehot(row[1]),
+            self._ids_to_onehot(row[2]),
+        )
 
 #Helper string to process file strings and automatically convert to embeddings
 class StringSelectivityDataset(Dataset):
