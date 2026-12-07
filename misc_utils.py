@@ -126,7 +126,9 @@ def sel_loss_log_weight_qerror(preds, targets, normalizer):
     return torch.mean(q * weights)
 
 def sel_loss_l1(preds, targets, normalizer):
-    return nn.L1Loss()(preds, targets)
+    p = preds.view(-1)
+    t = targets.view(-1)
+    return nn.functional.l1_loss(p, t)
 
 SELECTIVITY_LOSS_FUNCTIONS = {
     "qerror" : sel_loss_qerror,
