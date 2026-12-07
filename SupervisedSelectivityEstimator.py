@@ -153,7 +153,7 @@ def train_selEst_model(configs, dataset_or_loader, string_helper, log_output_fil
         mean_train_loss = float(np.mean(epoch_losses_np))
 
         print(f"Epoch: {epoch+1}/{configs.num_epochs} - Train Loss: {mean_train_loss:.4f}")
-        print("Summary stats of Loss: Percentile: [0.75, 0.9, 0.95, 0.99] ", [np.quantile(running_train_loss, q) for q in [0.75, 0.9, 0.95, 0.99]])
+        print("Summary stats of Loss: Percentile: [0.75, 0.9, 0.95, 0.99] ", [np.quantile(epoch_losses_np, q) for q in [0.75, 0.9, 0.95, 0.99]])
 
         history.append({
             "epoch": epoch + 1,
