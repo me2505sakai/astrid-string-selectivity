@@ -108,7 +108,7 @@ def train_selEst_model(configs, dataset_or_loader, string_helper, log_output_fil
 
     optimizer = optim.Adam(model.parameters(), lr=configs.lr)
 
-    use_gpu_direct = isinstance(dataset_or_loader, StringSelectivityDataset)
+    use_gpu_direct = hasattr(dataset_or_loader, "embeddings_gpu")
     if use_gpu_direct:
         all_x = dataset_or_loader.embeddings_gpu.to(device)
         all_y = dataset_or_loader.normalized_selectivities.to(device)
