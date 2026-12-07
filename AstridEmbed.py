@@ -166,7 +166,7 @@ def get_selectivity_for_strings(strings, embedding_model, selectivity_model, str
         for i in range(0, len(strings), batch_size):
             batch_strings = strings[i:i+batch_size]
 
-            batch_tensor = torch.stack(string_helper.strings_list_to_tensor(batch_strings))
+            batch_tensor = string_helper.strings_list_to_tensor(batch_strings)
 
             batch_tensor = batch_tensor.to(emb_device, non_blocking=True)
             batch_emb = embedding_model(batch_tensor)
