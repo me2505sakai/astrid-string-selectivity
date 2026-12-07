@@ -77,7 +77,7 @@ class TripletStringDataset(Dataset):
             for j in range(3):
                 ids = string_helper.string_to_ids(raw_strings[i, j])
                 if len(ids) > 0:
-                    self.id_data[i, j : len(ids)] = ids
+                    self.id_data[i, j, : len(ids)] = ids
     
     def __len__(self):
         return len(self.id_data)
