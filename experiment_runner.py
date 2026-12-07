@@ -28,9 +28,10 @@ from AstridEmbed import run_experiment
 #         "batch_size":128,
 #         "num_epochs":64,
 #         "lr":0.001,
-#         "min_val":0.0,
-#         "max_val":1.0,
 #         "log_by_batch":True
+#         "model_type": "default",
+#         "loss_type": "qerror",
+#         "norm_type": "log_minmax",
 #     }
 # )
 
