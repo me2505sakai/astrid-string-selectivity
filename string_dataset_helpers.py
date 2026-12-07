@@ -105,7 +105,7 @@ class TripletStringDataset(Dataset):
 class StringSelectivityDataset(Dataset):
     def __init__(self, df, string_helper, embedding_model, emb_batch_size=1024):
         strings = df["string"].values
-        self.normalized_selectivities = torch.as_tensor(
+        self.normalized_selectivities = torch.tensor(
             df["normalized_selectivities"].values, dtype=torch.float32
         )
 
