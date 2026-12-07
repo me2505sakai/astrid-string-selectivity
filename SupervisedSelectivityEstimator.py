@@ -140,14 +140,14 @@ def train_selEst_model(configs, dataset_or_loader, string_helper, log_output_fil
                 batch_losses.append(loss.detach())
         
         else:
-            string_queries, true_selectivities in dataset_or_loader:
-            string_queries = string_queries.to(device, non_blocking=True)
-            optimizer.zero_grad(set_to_none=True)
-            predicted_selectivities = model(string_queries)
-            loss = loss_fn(predicted_selectivities, true_selectivities.float().to(device), normalizer)
-            loss.backward()
-            optimizer.step()
-            batch_losses.append(loss.detach())
+            for string_queries, true_selectivities in dataset_or_loader:
+                string_queries = string_queries.to(device, non_blocking=True)
+                optimizer.zero_grad(set_to_none=True)
+                predicted_selectivities = model(string_queries)
+                loss = loss_fn(predicted_selectivities, true_selectivities.float().to(device), normalizer)
+                loss.backward()
+                optimizer.step()
+                batch_losses.append(loss.detach())
 
         epoch_losses_np = torch.stack(batch_losses).cpu().numpy()
         mean_train_loss = float(np.mean(epoch_losses_np))
