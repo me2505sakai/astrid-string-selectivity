@@ -123,7 +123,7 @@ def train_astrid_embedding_model(string_helper, model_output_file_name=None, log
         triplet_dataset,
         batch_size=embedding_learner_configs.batch_size,
         shuffle=True,
-        num_workers=2,
+        num_workers=0,
         pin_memory=True,
     )
 
