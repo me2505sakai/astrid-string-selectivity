@@ -81,9 +81,30 @@ class LogOnlyNormalizer:
     def unnormalize_torch(self, vals):
         return torch.exp(vals)
 
+class MinMaxOnlyNormalizer:
+    def __init__(self, min_val=None, max_val=None):
+        self.min_val = min_val
+        self.max_val = max_val
+
+    def fit_transform(self, labels):
+        labels = np.array([float(l) for l in labels])
+        if self.min_val is None:
+            self.min_val = labels.min()
+        if self.max_val is None:
+            self.max_val = labels.max()
+        labels_norm = (labels - self.min_val) / (self.max_val - self.min_val)
+        # Threshold labels
+        labels_norm = np.minimum(labels_norm, 1.0)
+        labels_norm = np.maximum(labels_norm, 0.0)
+        return labels_norm
+
+    def unnormalize_torch(self, vals):
+        return (vals * (self.max_val - self.min_val)) + self.min_val
+
 NORMALIZER_CLASSES = {
     "log_minmax": LogMinMaxNormalizer,
     "log_only": LogOnlyNormalizer,
+    "minmax_only": MinMaxOnlyNormalizer,
 }
 
 def build_normalizer(norm_type):
