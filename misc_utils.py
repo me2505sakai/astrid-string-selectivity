@@ -131,11 +131,27 @@ def sel_loss_l1(preds, targets, normalizer):
     t = targets.view(-1)
     return nn.functional.l1_loss(p, t)
 
+def sel_loss_weight_l1(preds, targets, normalizer):
+    p = preds.view(-1)
+    t = targets.view(-1)
+    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
+    weights = unnorm_t
+    return nn.functional.l1_loss(p, t, weight=weights)
+
+def sel_loss_log_weight_l1(preds, targets, normalizer):
+    p = preds.view(-1)
+    t = targets.view(-1)
+    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
+    weights = torch.log(unnorm_t)
+    return nn.functional.l1_loss(p, t, weight=weights)
+
 SELECTIVITY_LOSS_FUNCTIONS = {
     "qerror" : sel_loss_qerror,
     "weighted_qerror" : sel_loss_weight_qerror,
     "log_weighted_qerror" : sel_loss_log_weight_qerror,
-    "liner_l1" : sel_loss_l1,
+    "linear_l1" : sel_loss_l1,
+    "weighted_linear_l1" : sel_loss_weight_l1,
+    "log_weighted_linear_l1" : sel_loss_log_weight_l1,
 }
 
 def build_sel_loss_fn(loss_type):
