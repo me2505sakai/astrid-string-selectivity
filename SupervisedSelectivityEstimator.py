@@ -86,9 +86,202 @@ class SelectivityEstimatorNoSigmoid(nn.Module):
         x = self.model(x)
         return x
 
+
+class SelectivityEstimatorNoDropout(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 64, 32, 16, 8]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+            nn.Linear(layer_sizes[2], layer_sizes[3]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[3]),
+            nn.Linear(layer_sizes[3], layer_sizes[4]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[4]),
+
+            nn.Linear(layer_sizes[4], 1),
+        )
+
+    def forward(self, x):
+        x = torch.sigmoid(self.model(x))
+        return x
+
+
+class SelectivityEstimatorNoSigmoidNoDropout(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 64, 32, 16, 8]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+            nn.Linear(layer_sizes[2], layer_sizes[3]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[3]),
+            nn.Linear(layer_sizes[3], layer_sizes[4]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[4]),
+
+            nn.Linear(layer_sizes[4], 1),
+        )
+
+    def forward(self, x):
+        x = self.model(x)
+        return x
+
+
+class SelectivityEstimatorWide(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 128, 64]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Dropout(0.001),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Dropout(0.01),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+            nn.Dropout(0.01),
+
+            nn.Linear(layer_sizes[2], 1),
+        )
+
+    def forward(self, x):
+        x = torch.sigmoid(self.model(x))
+        return x
+
+
+class SelectivityEstimatorWideNoSigmoid(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 128, 64]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Dropout(0.001),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Dropout(0.01),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+            nn.Dropout(0.01),
+
+            nn.Linear(layer_sizes[2], 1),
+        )
+
+    def forward(self, x):
+        x = self.model(x)
+        return x
+
+
+class SelectivityEstimatorWideNoDropout(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 128, 64]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+
+            nn.Linear(layer_sizes[2], 1),
+        )
+
+    def forward(self, x):
+        x = torch.sigmoid(self.model(x))
+        return x
+
+
+class SelectivityEstimatorWideNoSigmoidNoDropout(nn.Module):
+    def __init__(self, string_helper, configs):
+        super().__init__()
+        self.embedding_dimension = configs.embedding_dimension
+        self.string_helper = string_helper
+        self.max_string_length = self.string_helper.max_string_length
+        self.alphabet_size = self.string_helper.alphabet_size
+
+        layer_sizes = [128, 128, 64]
+        self.model = nn.Sequential(
+            nn.Linear(self.embedding_dimension, layer_sizes[0]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[0]),
+            nn.Linear(layer_sizes[0], layer_sizes[1]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[1]),
+            nn.Linear(layer_sizes[1], layer_sizes[2]),
+            nn.ReLU(),
+            nn.BatchNorm1d(layer_sizes[2]),
+
+            nn.Linear(layer_sizes[2], 1),
+        )
+
+    def forward(self, x):
+        x = self.model(x)
+        return x
+
+
 SELECTIVITY_MODELS = {
     "default": SelectivityEstimator,
     "no_sigmoid": SelectivityEstimatorNoSigmoid,
+    "no_dropout": SelectivityEstimatorNoDropout,
+    "no_sigmoid_no_dropout": SelectivityEstimatorNoSigmoidNoDropout,
+    "wide": SelectivityEstimatorWide,
+    "wide_no_sigmoid": SelectivityEstimatorWideNoSigmoid,
+    "wide_no_dropout": SelectivityEstimatorWideNoDropout,
+    "wide_no_sigmoid_no_dropout": SelectivityEstimatorWideNoSigmoidNoDropout,
 }
 
 def build_selectivity_model(string_helper, configs):
