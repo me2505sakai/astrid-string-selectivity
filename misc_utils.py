@@ -80,9 +80,30 @@ class LogOnlyNormalizer:
     def unnormalize_torch(self, vals):
         return torch.exp(vals)
 
+class MinMaxOnlyNormalizer:
+    def __init__(self, min_val=None, max_val=None):
+        self.min_val = min_val
+        self.max_val = max_val
+
+    def fit_transform(self, labels):
+        labels = np.array([float(l) for l in labels])
+        if self.min_val is None:
+            self.min_val = labels.min()
+        if self.max_val is None:
+            self.max_val = labels.max()
+        labels_norm = (labels - self.min_val) / (self.max_val - self.min_val)
+        # Threshold labels
+        labels_norm = np.minimum(labels_norm, 1.0)
+        labels_norm = np.maximum(labels_norm, 0.0)
+        return labels_norm
+
+    def unnormalize_torch(self, vals):
+        return (vals * (self.max_val - self.min_val)) + self.min_val
+
 NORMALIZER_CLASSES = {
     "log_minmax": LogMinMaxNormalizer,
     "log_only": LogOnlyNormalizer,
+    "minmax_only": MinMaxOnlyNormalizer,
 }
 
 def build_normalizer(norm_type):
@@ -130,11 +151,27 @@ def sel_loss_l1(preds, targets, normalizer):
     t = targets.view(-1)
     return nn.functional.l1_loss(p, t)
 
+def sel_loss_weight_l1(preds, targets, normalizer):
+    p = preds.view(-1)
+    t = targets.view(-1)
+    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
+    weights = unnorm_t
+    return nn.functional.l1_loss(p, t, weight=weights)
+
+def sel_loss_log_weight_l1(preds, targets, normalizer):
+    p = preds.view(-1)
+    t = targets.view(-1)
+    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
+    weights = torch.log(unnorm_t)
+    return nn.functional.l1_loss(p, t, weight=weights)
+
 SELECTIVITY_LOSS_FUNCTIONS = {
     "qerror" : sel_loss_qerror,
     "weighted_qerror" : sel_loss_weight_qerror,
     "log_weighted_qerror" : sel_loss_log_weight_qerror,
-    "liner_l1" : sel_loss_l1,
+    "linear_l1" : sel_loss_l1,
+    "weighted_linear_l1" : sel_loss_weight_l1,
+    "log_weighted_linear_l1" : sel_loss_log_weight_l1,
 }
 
 def build_sel_loss_fn(loss_type):
