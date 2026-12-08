@@ -11,7 +11,7 @@ import pandas as pd
 #More complex models could give better results
 class SelectivityEstimator(nn.Module):
     def __init__(self, string_helper, configs):
-        super(SelectivityEstimator, self).__init__()
+        super().__init__()
         self.embedding_dimension = configs.embedding_dimension
         self.string_helper = string_helper
         self.max_string_length = self.string_helper.max_string_length
