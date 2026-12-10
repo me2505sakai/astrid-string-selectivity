@@ -212,6 +212,19 @@ def sel_loss_log_weight_l1(preds, targets, normalizer):
     weights = torch.log(unnorm_t)
     return nn.functional.l1_loss(p, t, weight=weights)
 
+def sel_loss_safe_qerror(preds, targets, normalizer, max_log_err=10.0):
+    log_diff = torch.abs(preds.view(-1) - targets.view(-1)) * normalizer.std
+    log_diff = torch.clamp(log_diff, max=max_log_err)
+    return torch.mean(torch.exp(log_diff))
+
+def sel_loss_tail_huber(preds, targets, normalizer, beta=0.5):
+    p = preds.view(-1)
+    t = targets.view(-1)
+    raw_log_t = t * normalizer.std + normalizer.mean
+    weights = torch.clamp(raw_log_t, min=0.0) + 1.0
+    element_loss = nn.functional.smooth_l1_loss(p, t, reduction="none", beta=beta)
+    return torch.mean(weights * element_loss)
+
 SELECTIVITY_LOSS_FUNCTIONS = {
     "qerror" : sel_loss_qerror,
     "weighted_qerror" : sel_loss_weight_qerror,
@@ -219,6 +232,9 @@ SELECTIVITY_LOSS_FUNCTIONS = {
     "linear_l1" : sel_loss_l1,
     "weighted_linear_l1" : sel_loss_weight_l1,
     "log_weighted_linear_l1" : sel_loss_log_weight_l1,
+
+    "safe_qerror" : sel_loss_safe_qerror,
+    "weighted_smoothl1" : sel_loss_tail_huber,
 }
 
 def build_sel_loss_fn(loss_type):
