@@ -112,15 +112,15 @@ class ClippedLogMinMaxNormalizer:
             self.min_val = labels.min()
         if self.max_val is None:
             self.max_val = labels.max()
-        labels_norm = (
-            0.9 * (labels - self.min_val) / (self.max_val - self.min_val)
+        labels_norm = 0.1 + 0.8 * (
+            (labels - self.min_val) / (self.max_val - self.min_val)
         )
         labels_norm = np.minimum(labels_norm, 0.9)
-        labels_norm = np.maximum(labels_norm, 0.0)
+        labels_norm = np.maximum(labels_norm, 0.1)
         return labels_norm
 
     def unnormalize_torch(self, vals):
-        vals = ((vals / 0.9) * (self.max_val - self.min_val)) + self.min_val
+        vals = (((vals - 0.1) / 0.8) * (self.max_val - self.min_val)) + self.min_val
         return torch.exp(vals)
 
 NORMALIZER_CLASSES = {
