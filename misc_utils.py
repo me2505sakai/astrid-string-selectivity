@@ -123,11 +123,34 @@ class ClippedLogMinMaxNormalizer:
         vals = (((vals - 0.1) / 0.8) * (self.max_val - self.min_val)) + self.min_val
         return torch.exp(vals)
 
+
+class LogZScoreNormalizer:
+    def __init__(self, mean=None, std=None, eps=1e-8):
+        self.mean = mean
+        self.std = std
+        self.eps = eps
+
+    def fit_transform(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
+        if self.mean is None:
+            self.mean = float(log_labels.mean())
+        if self.std is None:
+            self.std = float(log_labels.std())
+            if self.std < self.eps:
+                self.std = 1.0  # すべて同じ値だった場合のゼロ除算防止
+        return (log_labels - self.mean) / self.std
+
+    def unnormalize_torch(self, vals):
+        vals = (vals * self.std) + self.mean
+        return torch.exp(vals)
+
+
 NORMALIZER_CLASSES = {
     "log_minmax": LogMinMaxNormalizer,
     "log_only": LogOnlyNormalizer,
     "minmax_only": MinMaxOnlyNormalizer,
     "clipped_log_minmax": ClippedLogMinMaxNormalizer,
+    "z_score": LogZScoreNormalizer,
 }
 
 def build_normalizer(norm_type):
