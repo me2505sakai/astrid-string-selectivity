@@ -271,8 +271,7 @@ def run_experiment(
     #Some times strings that start with numbers or
     # special strings such as nan which confuses Pandas' type inference algorithm
     raw_df["string"] = raw_df["string"].astype(str)
-    raw_df["normalized_selectivities"] = normalizer.fit_transform(raw_df["selectivity"])
-
+    
     test_size = max(0,min(data_defaults["test_size"],1))
     if test_size==0.0:
         train_indices = raw_df.index
@@ -289,11 +288,23 @@ def run_experiment(
 
     raw_train_df = raw_df.iloc[train_indices].copy()
 
+    # 1. 訓練データのみで正規化パラメータを学習 (fit)
+    if len(raw_train_df) > 0:
+        normalizer.fit(raw_train_df["selectivity"])
+    else:
+        if getattr(normalizer, "min_val", None) is None and getattr(normalizer, "mean", None) is None:
+            raise ValueError("test_size=1.0 の場合は、事前に fit 済みの normalizer を指定してください。")
+
+    # 2. 学習したパラメータを使って train_df と df（テスト含む全体）を変換 (transform)
+    if len(raw_train_df) > 0:
+        raw_train_df["normalized_selectivities"] = normalizer.transform(raw_train_df["selectivity"])
+
     train_df = apply_preprocess(raw_train_df, data_defaults["preprocess_desc"])
 
     df = raw_df.copy()
+    
     df["is_train"] = df.index.isin(train_indices)
-
+    df["normalized_selectivities"] = normalizer.transform(df["selectivity"])
     split_times[3] = round(time.time())
 
     #You can comment/uncomment the following lines based on whether you
