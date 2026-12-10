@@ -48,100 +48,146 @@ def get_number_of_trainable_parameters(model):
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 
-class LogMinMaxNormalizer:
-    def __init__(self, min_val=None, max_val=None):
-        self.min_val = min_val
-        self.max_val = max_val
+class BaseNormalizer:
+    def fit(self, labels):
+        raise NotImplementedError
+
+    def transform(self, labels):
+        raise NotImplementedError
 
     def fit_transform(self, labels):
-        labels = np.array([np.log(float(l)) for l in labels])
-        if self.min_val is None:
-            self.min_val = labels.min()
-        if self.max_val is None:
-            self.max_val = labels.max()
-        labels_norm = (labels - self.min_val) / (self.max_val - self.min_val)
-        # Threshold labels
-        labels_norm = np.minimum(labels_norm, 1.0)
-        labels_norm = np.maximum(labels_norm, 0.0)
-        return labels_norm
+        self.fit(labels)
+        return self.transform(labels)
 
     def unnormalize_torch(self, vals):
-        vals = (vals * (self.max_val - self.min_val)) + self.min_val
-        return torch.exp(vals)
+        raise NotImplementedError
 
-class LogOnlyNormalizer:
+    def to_log_torch(self, vals, eps=1e-8):
+        raise NotImplementedError
+
+
+class LogMinMaxNormalizer(BaseNormalizer):
+    def __init__(self, min_val=None, max_val=None, eps=1e-8):
+        self.min_val = min_val
+        self.max_val = max_val
+        self.eps = eps
+
+    def fit(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
+        if self.min_val is None:
+            self.min_val = float(log_labels.min())
+        if self.max_val is None:
+            self.max_val = float(log_labels.max())
+        if abs(self.max_val - self.min_val) < self.eps:
+            self.max_val = self.min_val + 1.0
+        return self
+
+    def transform(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
+        return (log_labels - self.min_val) / (self.max_val - self.min_val)
+
+    def to_log_torch(self, vals, eps=1e-8):
+        return (vals * (self.max_val - self.min_val)) + self.min_val
+
+    def unnormalize_torch(self, vals):
+        return torch.exp(self.to_log_torch(vals))
+
+class LogOnlyNormalizer(BaseNormalizer):
     def __init__(self):
         self.min_val = 0.0
         self.max_val = 1.0
 
-    def fit_transform(self, labels):
-        return np.array([np.log(float(l)) for l in labels])
+    def fit(self, labels):
+        return self
+
+    def transform(self, labels):
+        return np.log(np.asarray(labels, dtype=np.float64))
+
+    def to_log_torch(self, vals, eps=1e-8):
+        return vals
 
     def unnormalize_torch(self, vals):
         return torch.exp(vals)
 
-class MinMaxOnlyNormalizer:
-    def __init__(self, min_val=None, max_val=None):
+class MinMaxOnlyNormalizer(BaseNormalizer):
+    def __init__(self, min_val=None, max_val=None, eps=1e-8):
         self.min_val = min_val
         self.max_val = max_val
+        self.eps = eps
 
-    def fit_transform(self, labels):
-        labels = np.array([float(l) for l in labels])
+    def fit(self, labels):
+        arr = np.asarray(labels, dtype=np.float64)
         if self.min_val is None:
-            self.min_val = labels.min()
+            self.min_val = float(arr.min())
         if self.max_val is None:
-            self.max_val = labels.max()
-        labels_norm = (labels - self.min_val) / (self.max_val - self.min_val)
-        # Threshold labels
-        labels_norm = np.minimum(labels_norm, 1.0)
-        labels_norm = np.maximum(labels_norm, 0.0)
-        return labels_norm
+            self.max_val = float(arr.max())
+        if abs(self.max_val - self.min_val) < self.eps:
+            self.max_val = self.min_val + 1.0
+        return self
+
+    def transform(self, labels):
+        arr = np.asarray(labels, dtype=np.float64)
+        return (arr - self.min_val) / (self.max_val - self.min_val)
 
     def unnormalize_torch(self, vals):
         return (vals * (self.max_val - self.min_val)) + self.min_val
 
-class ClippedLogMinMaxNormalizer:
-    def __init__(self, min_val=None, max_val=None):
+    def to_log_torch(self, vals, eps=1e-8):
+        unnorm = torch.clamp(self.unnormalize_torch(vals), min=eps)
+        return torch.log(unnorm)
+
+class ClippedLogMinMaxNormalizer(BaseNormalizer):
+    def __init__(self, min_val=None, max_val=None, eps=1e-8):
         self.min_val = min_val
         self.max_val = max_val
+        self.eps = eps
 
-    def fit_transform(self, labels):
-        labels = np.array([np.log(float(l)) for l in labels])
+    def fit(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
         if self.min_val is None:
-            self.min_val = labels.min()
+            self.min_val = float(log_labels.min())
         if self.max_val is None:
-            self.max_val = labels.max()
-        labels_norm = 0.1 + 0.8 * (
-            (labels - self.min_val) / (self.max_val - self.min_val)
-        )
-        labels_norm = np.minimum(labels_norm, 0.9)
-        labels_norm = np.maximum(labels_norm, 0.1)
-        return labels_norm
+            self.max_val = float(log_labels.max())
+        if abs(self.max_val - self.min_val) < self.eps:
+            self.max_val = self.min_val + 1.0
+        return self
+
+    def transform(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
+        return 0.1 + 0.8 * ((log_labels - self.min_val) / (self.max_val - self.min_val))
+
+    def to_log_torch(self, vals, eps=1e-8):
+        return (((vals - 0.1) / 0.8) * (self.max_val - self.min_val)) + self.min_val
 
     def unnormalize_torch(self, vals):
-        vals = (((vals - 0.1) / 0.8) * (self.max_val - self.min_val)) + self.min_val
-        return torch.exp(vals)
+        return torch.exp(self.to_log_torch(vals))
 
 
-class LogZScoreNormalizer:
+class LogZScoreNormalizer(BaseNormalizer):
     def __init__(self, mean=None, std=None, eps=1e-8):
         self.mean = mean
         self.std = std
         self.eps = eps
 
-    def fit_transform(self, labels):
+    def fit(self, labels):
         log_labels = np.log(np.asarray(labels, dtype=np.float64))
         if self.mean is None:
             self.mean = float(log_labels.mean())
         if self.std is None:
             self.std = float(log_labels.std())
             if self.std < self.eps:
-                self.std = 1.0  # すべて同じ値だった場合のゼロ除算防止
+                self.std = 1.0
+        return self
+
+    def transform(self, labels):
+        log_labels = np.log(np.asarray(labels, dtype=np.float64))
         return (log_labels - self.mean) / self.std
 
+    def to_log_torch(self, vals, eps=1e-8):
+        return (vals * self.std) + self.mean
+
     def unnormalize_torch(self, vals):
-        vals = (vals * self.std) + self.mean
-        return torch.exp(vals)
+        return torch.exp(self.to_log_torch(vals))
 
 
 NORMALIZER_CLASSES = {
@@ -160,36 +206,30 @@ def build_normalizer(norm_type):
     return NORMALIZER_CLASSES[norm_type]()
 
 
-def compute_qerrors_with_normalizer(preds, targets, normalizer):
-    preds = normalizer.unnormalize_torch(preds)
-    targets = normalizer.unnormalize_torch(targets)
-    qerror = []
-    for i in range(len(targets)):
-        if (preds[i] > targets[i]).cpu().data.numpy()[0]:
-            qerror.append((preds[i] / targets[i]).item())
-        else:
-            qerror.append((targets[i] / preds[i]).item())
-    return qerror
+def compute_qerrors_with_normalizer(preds, targets, normalizer, eps=1e-8):
+    p = torch.clamp(normalizer.unnormalize_torch(preds).view(-1), min=eps)
+    t = torch.clamp(normalizer.unnormalize_torch(targets).view(-1), min=eps)
+    q = torch.where(p > t, p / t, t / p)
+    return q.detach().cpu().tolist()
 
 
-def sel_loss_qerror(preds, targets, normalizer):
-    p = normalizer.unnormalize_torch(preds).view(-1)
-    t = normalizer.unnormalize_torch(targets).view(-1)
+def sel_loss_qerror(preds, targets, normalizer, eps=1e-8):
+    p = torch.clamp(normalizer.unnormalize_torch(preds).view(-1), min=eps)
+    t = torch.clamp(normalizer.unnormalize_torch(targets).view(-1), min=eps)
     q = torch.where(p > t, p / t, t / p)
     return torch.mean(q)
 
-def sel_loss_weight_qerror(preds, targets, normalizer):
-    p = normalizer.unnormalize_torch(preds).view(-1)
-    t = normalizer.unnormalize_torch(targets).view(-1)
+def sel_loss_weight_qerror(preds, targets, normalizer, eps=1e-8):
+    p = torch.clamp(normalizer.unnormalize_torch(preds).view(-1), min=eps)
+    t = torch.clamp(normalizer.unnormalize_torch(targets).view(-1), min=eps)
     q = torch.where(p > t, p / t, t / p)
-    weights = t
-    return torch.mean(q * weights)
+    return torch.mean(q * t)
 
-def sel_loss_log_weight_qerror(preds, targets, normalizer):
-    p = normalizer.unnormalize_torch(preds).view(-1)
-    t = normalizer.unnormalize_torch(targets).view(-1)
+def sel_loss_log_weight_qerror(preds, targets, normalizer, eps=1e-8):
+    p = torch.clamp(normalizer.unnormalize_torch(preds).view(-1), min=eps)
+    t = torch.clamp(normalizer.unnormalize_torch(targets).view(-1), min=eps)
     q = torch.where(p > t, p / t, t / p)
-    weights = torch.log(t)
+    weights = torch.clamp(normalizer.to_log_torch(targets, eps=eps).view(-1), min=0.0)
     return torch.mean(q * weights)
 
 def sel_loss_l1(preds, targets, normalizer):
@@ -197,29 +237,28 @@ def sel_loss_l1(preds, targets, normalizer):
     t = targets.view(-1)
     return nn.functional.l1_loss(p, t)
 
-def sel_loss_weight_l1(preds, targets, normalizer):
+def sel_loss_weight_l1(preds, targets, normalizer, eps=1e-8):
     p = preds.view(-1)
     t = targets.view(-1)
-    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
-    weights = unnorm_t
+    weights = torch.clamp(normalizer.unnormalize_torch(targets).view(-1), min=eps)
     return nn.functional.l1_loss(p, t, weight=weights)
 
-def sel_loss_log_weight_l1(preds, targets, normalizer):
+def sel_loss_log_weight_l1(preds, targets, normalizer, eps=1e-8):
     p = preds.view(-1)
     t = targets.view(-1)
-    unnorm_t = normalizer.unnormalize_torch(targets).view(-1)
-    weights = torch.log(unnorm_t)
+    weights = torch.clamp(normalizer.to_log_torch(targets, eps=eps).view(-1), min=0.0)
     return nn.functional.l1_loss(p, t, weight=weights)
 
-def sel_loss_safe_qerror(preds, targets, normalizer, max_log_err=10.0):
-    log_diff = torch.abs(preds.view(-1) - targets.view(-1)) * normalizer.std
-    log_diff = torch.clamp(log_diff, max=max_log_err)
+def sel_loss_safe_qerror(preds, targets, normalizer, max_log_err=10.0, eps=1e-8):
+    log_p = normalizer.to_log_torch(preds, eps=eps).view(-1)
+    log_t = normalizer.to_log_torch(targets, eps=eps).view(-1)
+    log_diff = torch.clamp(torch.abs(log_p - log_t), max=max_log_err)
     return torch.mean(torch.exp(log_diff))
 
-def sel_loss_tail_huber(preds, targets, normalizer, beta=0.5):
+def sel_loss_tail_huber(preds, targets, normalizer, beta=0.5, eps=1e-8):
     p = preds.view(-1)
     t = targets.view(-1)
-    raw_log_t = t * normalizer.std + normalizer.mean
+    raw_log_t = normalizer.to_log_torch(targets, eps=eps).view(-1)
     weights = torch.clamp(raw_log_t, min=0.0) + 1.0
     element_loss = nn.functional.smooth_l1_loss(p, t, reduction="none", beta=beta)
     return torch.mean(weights * element_loss)
